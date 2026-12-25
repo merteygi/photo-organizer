@@ -5,3 +5,8 @@
 !/requirements.txt
 !/organizer.py
 !/test_organizer.py
+!/LICENSE
+!/cover.svg
+!/.github/
+!/.github/workflows/
+!/.github/workflows/tests.yml

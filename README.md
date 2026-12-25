@@ -1,8 +1,8 @@
-# Photo Organizer
+![Photo Organizer — Preview the plan. Verify every copy.](cover.svg)
 
-**Turn scattered camera rolls into one searchable photo and video library.** Preview the folder layout, copy only new files and verify each copy while leaving the originals in place.
+[![Tests](https://github.com/merteygi/photo-organizer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/merteygi/photo-organizer/actions/workflows/tests.yml) ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-32688e) ![SQLite](https://img.shields.io/badge/Database-SQLite-115e59) [![MIT license](https://img.shields.io/badge/License-MIT-22674d)](LICENSE)
 
-`Python 3.10+`  ·  `SQLite`  ·  `JPEG / HEIC / MOV / MP4`  ·  `Local processing`  ·  [MIT license](LICENSE)
+**Build a searchable library from scattered camera rolls.** Photo Organizer reads photo and video metadata, checks duplicates by content and verifies new copies. The originals stay in their source folders.
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Albums and tags](#albums-and-tags) · [Privacy](#privacy) · [Tests](#tests)
 
@@ -68,6 +68,9 @@ Append `--copy` after reviewing the preview. Outside Windows, the destination fi
 </details>
 
 ## How it works
+
+The importer uses a local SQLite catalogue to track file signatures, hashes, source paths and tag edits across batches. Each run produces a report that records how the destination was chosen.
+
 
 ```mermaid
 flowchart TD
@@ -166,6 +169,9 @@ Processing runs locally. The SQLite catalogue can contain GPS coordinates, and r
 Keep real media, generated reports and screenshots out of commits and public issues. Review changes to tracked files before publishing.
 
 ## Tests
+
+[GitHub Actions](.github/workflows/tests.yml) runs the suite on pushes and pull requests. The Linux job checks the minimum supported Python version (3.10). The Windows job uses Python 3.13 and exercises Windows file handling with simulated battery readings.
+
 
 Run the [test suite](test_organizer.py) with disposable fixtures. No personal photo collection is required.
 
