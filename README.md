@@ -1,57 +1,180 @@
 # Photo Organizer
 
-Build a searchable local photo and video library from one or more imports. Preview the proposed folders, then copy and verify new media. You can reuse the same output directory for later batches.
+**Turn scattered camera rolls into one searchable photo and video library.** Preview the folder layout, copy only new files and verify each copy while leaving the originals in place.
+
+`Python 3.10+`  ·  `SQLite`  ·  `JPEG / HEIC / MOV / MP4`  ·  `Local processing`  ·  [MIT license](LICENSE)
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Albums and tags](#albums-and-tags) · [Privacy](#privacy) · [Tests](#tests)
+
+## Two cameras. Same filename. Different photos.
+
+Both cameras saved a file called `IMG_0042.jpg`. Someone also renamed a copy of the first photo to `sunset.jpg`. Which files should you keep?
+
+Here’s what happened when Photo Organizer processed four generated images.
+
+| Before · Incoming | After · Library | Decision |
+|---|---|---|
+| `Camera/IMG_0042.jpg` | `2024/2024-07/IMG_0042.jpg` | Use the EXIF capture month. |
+| `Phone/IMG_0042.jpg` | `2024/2024-07/IMG_0042_47314665a73a.jpg` | Keep both photos. A short hash suffix prevents a filename collision. |
+| `Shared/sunset.jpg` | Already covered by the camera copy | A byte comparison confirmed identical content. |
+| `scan.jpg` | `_Review/Unknown Dates/scan.jpg` | Leave the date open for review. |
+
+**First import** · 4 files scanned → 3 distinct files copied → 1 duplicate skipped  
+**Same batch, second import** · 3 already present → 0 new copies
+
+The four originals stayed in their source folders.
 
 ## Quick start
 
-Use Python 3.10 or later. These examples use Windows PowerShell. Substitute your own paths and choose a new or empty destination outside the project. Keep the source, destination and repository separate.
+Run these commands from the repository root in Windows PowerShell. Replace the sample paths with your own. Choose a new or empty destination for your first import. Keep both folders outside the repository and separate from each other.
+
+### 1. Install
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python organizer.py --input "D:\Incoming" --output "D:\Library"
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Open the HTML preview at the path printed in the terminal. Check the planned albums, date estimates, skipped files and issues. To import, run the command again with the copy flag.
+### 2. Preview
 
 ```powershell
-python organizer.py --input "D:\Incoming" --output "D:\Library" --copy
+.\.venv\Scripts\python.exe organizer.py --input "D:\Incoming" --output "D:\Library"
 ```
 
-On macOS or Linux, create a virtual environment using `python3 -m venv .venv`, activate it with `source .venv/bin/activate`, then use local paths. On non-Windows systems the destination filesystem must support hard links for publishing verified copies. Prefer a local disk. Battery monitoring is Windows-only.
+Open the HTML preview printed in the terminal. Expand a folder to see the proposed filenames, reasons and confidence levels. The companion JSON report lists skipped items by category and records issues.
 
-## How folders are chosen
+> [!TIP]
+> Leave out `--copy` whenever you want to inspect a plan. Preview writes local reports without adding media to the library.
 
-- Use `--event "2024-07 - Summer trip"` to assign a whole batch of new files to one event. The importer also recognises immediate source folders named `YYYY-MM - Name`.
-- Photos with usable EXIF capture dates normally go to `YYYY/YYYY-MM`. A single matching event on the same day within roughly 10 km can supply an album. Review these inferred matches.
-- Compatible videos may use an estimated container date. A MOV and photo with the same stem in one folder may be grouped as a possible Live Photo pair.
-- The next fallback is a date in the filename. Different filename months among identical copies go to `_Review/Conflicting Dates`. Missing dates go to `_Review/Unknown Dates`. Modification time is not a capture date.
-- Use `--exclude "Private"` to skip a folder name throughout an input tree. Repeat the flag for other names. Select the narrowest appropriate input folder.
-
-## Verification and maintenance
-
-The importer checks SHA-256 matches byte by byte. Different content with the same name receives a distinct filename when needed. A new copy is first written to a temporary file and checked against the source hash before publication. Source files remain in place. Unsupported files, documents and Apple metadata sidecars are skipped. This is a media importer, not a complete backup. Keep independent backups and review errors before considering any cleanup.
-
-Open `_System/index.html` in the output library to search. Keep the entire `_System` directory with the library. It stores the SQLite catalogue, tags, reports and quarantine.
+### 3. Copy and verify
 
 ```powershell
-python organizer.py --output "D:\Library" --tag "2024/2024-07" --add "Travel,Summer"
-python organizer.py --output "D:\Library" --audit
+.\.venv\Scripts\python.exe organizer.py --input "D:\Incoming" --output "D:\Library" --copy
 ```
 
-An audit recalculates library hashes and reports duplicate groups. Only use quarantine after reviewing the report. It moves one explicitly selected library copy under `_System/Quarantine` and writes restore information. It requires a separate, byte-identical retained file.
+Open **`D:\Library\_System\index.html`** in a browser to search by date, tag, camera, folder or filename. For the next batch, change `--input` and reuse the same `--output`.
+
+<details>
+<summary><strong>macOS and Linux setup</strong></summary>
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python organizer.py --input "$HOME/Incoming" --output "$HOME/Library"
+```
+
+Append `--copy` after reviewing the preview. Outside Windows, the destination filesystem must support hard links to publish a verified copy. Battery monitoring is available on Windows only.
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Scan selected folders"] --> B["Read metadata and calculate SHA-256"]
+    B --> C["Compare matching files byte by byte"]
+    C --> D["Choose dates, albums and review folders"]
+    D --> E{"Already in the library?"}
+    E -->|Yes| F["Reuse the existing copy"]
+    E -->|No| G{"Copy requested?"}
+    G -->|No| H["Show planned destination"]
+    G -->|Yes| I["Write a temporary copy and verify its hash"]
+    I -->|Verified| J["Publish file and update SQLite"]
+    I -->|Mismatch| K["Stop before publishing"]
+    classDef success fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef review fill:#fef3c7,stroke:#b45309,color:#78350f
+    class F,J success
+    class H,K review
+```
+
+**Why compare files twice?** SHA-256 narrows the search to likely duplicates. A byte comparison checks the matching files directly. The organiser also hashes each temporary copy before publishing it. A cropped, edited or recompressed version remains a separate file if its bytes differ.
+
+### Where will a photo go?
+
+| Evidence | Example destination |
+|---|---|
+| Explicit event or a recognised parent folder named `YYYY-MM - Name` | `2024/2024-07 - Summer trip/` |
+| Usable EXIF capture date | `2024/2024-07/` |
+| Supported video header date or a date in the filename | Estimated year and month |
+| Identical copies with conflicting filename months and no stronger date | `_Review/Conflicting Dates/` |
+| No usable date | `_Review/Unknown Dates/` |
+
+The organiser never treats a file’s modification time as its capture date. A video header can reflect an export, and a messaging app’s filename can reflect the day an image was shared.
+
+Two additional rules help keep related media together.
+
+- **Nearby events.** A photo can join a single matching event when the capture day matches and GPS coordinates are within roughly 10 km. Check the preview for inferred matches.
+- **Possible Live Photos.** A photo and a MOV with the same base name in the same folder can be grouped together. The filename match alone cannot confirm a pair.
+
+## Albums and tags
+
+Give a single trip its own folder while keeping everyday photos directly in the month folder. Preview this example first, then append `--copy` to import it.
 
 ```powershell
-python organizer.py --output "D:\Library" --quarantine "extra.jpg" --keep "2024/2024-07/photo.jpg"
+.\.venv\Scripts\python.exe organizer.py --input "D:\Trip" --output "D:\Library" --event "2024-07 - Summer trip" --add "Travel,Coast"
 ```
 
-## Progress and privacy
+Add a searchable tag to an existing album without moving the files.
 
-Ctrl+C requests a pause. Repeat the same import command to resume. On Windows, check power with `python organizer.py --battery-check`. The unplugged cutoff defaults to 20 percent. Override it with `--pause-at 15`. A pause request allows the current file to finish, so leave a safety margin.
+```powershell
+.\.venv\Scripts\python.exe organizer.py --output "D:\Library" --tag "2024/2024-07 - Summer trip" --add "Hiking"
+```
 
-Preview reports and scan checkpoints are private. Their directory is `%LOCALAPPDATA%\.photo-organizer` on Windows or `~/.photo-organizer` by default elsewhere. Reports may contain absolute paths, hashes and tags. The catalogue may include GPS coordinates. Keep generated files, terminal output, screenshots and real media out of commits and issue reports. The Git ignore rules allow only reviewed project files. Inspect edits to those files before publishing.
+Use `--remove` to remove a tag. Use `--exclude "Private"` during an import to skip that folder name throughout the input tree. Repeat the flag for additional names.
+
+## Maintaining a library
+
+| Task | What to do |
+|---|---|
+| Pause a long import | Press **Ctrl+C** once. Wait for the process to finish, then rerun the same command to resume. |
+| Check battery status on Windows | Run `organizer.py --battery-check` with the virtual environment’s Python interpreter. |
+| Adjust the unplugged cutoff | Append `--pause-at 15` to an import. The default is 20%. Allow time for the current file to finish. |
+| Review past runs | Open the JSON reports in `_System/History/`. Keep the entire `_System` directory with the library. |
+
+<details>
+<summary><strong>Audit duplicates and quarantine an extra copy</strong></summary>
+
+An audit recalculates library hashes and reports duplicate groups. It leaves the media in place.
+
+```powershell
+.\.venv\Scripts\python.exe organizer.py --output "D:\Library" --audit
+```
+
+Review the report before choosing a pair. Substitute the exact library-relative paths from your own report in the example below.
+
+```powershell
+.\.venv\Scripts\python.exe organizer.py --output "D:\Library" --quarantine "extra.jpg" --keep "2024/2024-07/photo.jpg"
+```
+
+Quarantine requires separate, byte-identical copies. It moves the selected extra file into `_System/Quarantine/` and records its original location in `restore.json`.
+
+</details>
+
+> [!IMPORTANT]
+> Keep an independent backup. The importer skips unsupported files, documents and Apple metadata sidecars. A successful media import alone cannot establish that every file in an export has been preserved.
+
+## Privacy
+
+Processing runs locally. The SQLite catalogue can contain GPS coordinates, and reports can include full paths, filenames, hashes and tags. Treat the library, reports and terminal output as private.
+
+| Local data | Location |
+|---|---|
+| Catalogue, search page and import history | `_System/` inside the output library |
+| Previews and checkpoints on Windows | `%LOCALAPPDATA%\.photo-organizer` |
+| Previews and checkpoints on macOS and Linux | `~/.photo-organizer` by default |
+
+Keep real media, generated reports and screenshots out of commits and public issues. Review changes to tracked files before publishing.
 
 ## Tests
 
-Run `python -m unittest -v` from the repository root. Tests generate disposable image files and a minimal video container header. They simulate Windows power readings and require no personal media.
+Run the [test suite](test_organizer.py) with disposable fixtures. No personal photo collection is required.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
+```
+
+The tests cover repeat imports, filename collisions, exact duplicates, conflicting dates, video headers, tagging, quarantine, overlapping paths and simulated low battery.
+
+## License
+
+Released under the [MIT License](LICENSE).
