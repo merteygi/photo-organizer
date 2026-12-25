@@ -1,0 +1,7 @@
+# Only reviewed release files belong in this repository.
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/organizer.py
+!/test_organizer.py
