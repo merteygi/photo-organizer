@@ -1,6 +1,7 @@
 """Integration tests with temporary generated fixtures, no personal media."""
 
 import json
+import shutil
 import os
 import struct
 import subprocess
@@ -120,3 +121,32 @@ class OrganizerTest(unittest.TestCase):
         with patch.object(organizer, "power_status", return_value=(0, 0, 15)):
             with self.assertRaises(organizer.Pause):
                 organizer.Guard().check(True)
+
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js for the generated page")
+    def test_place_search(self):
+        names = ["Nesebar", "Bucharest", "İzmir", "Amsterdam"]
+        entries = {}
+        for name in names:
+            key = "2024/" + name + "/test.jpg"
+            entries[key] = dict(rel=key, kind="photo", sha256=name)
+        organizer.index_page(self.root, entries, {})
+        page = (self.root / "index.html").read_text(encoding="utf8")
+        script = page.split("<script>")[1].split("</script>")[0]
+        setup = """
+const stub=()=>({append(){}, replaceChildren(){}, focus(){}});
+const fields={'#q':{value:'',focus(){}},main:stub(),'#n':stub(),'#suggestion':stub()};
+const document={querySelector:q=>fields[q],createElement:stub};
+"""
+        checks = """
+for (const term of ['Nessebar','Bükreş','București','Izmir','Amsterdam 2024']){
+  q.value=term;show();
+  if(!fields['#n'].textContent.startsWith('1 file in 1 folder'))throw Error(term);
+}
+q.value='Amsterdm';show();
+if(suggestion.hidden || q.value!=='Amsterdm')throw Error('Missing opt-in correction');
+suggestion.onclick();
+if(q.value!=='amsterdam'||!suggestion.hidden)throw Error('Correction failed');
+q.value='Nessebar 1995';show();
+if(!fields['#n'].textContent.startsWith('0 files'))throw Error('Lost filter');
+"""
+        subprocess.run(["node", "-"], input=(setup + script + checks).encode(), check=True)
