@@ -184,3 +184,7 @@ The tests cover repeat imports, filename collisions, exact duplicates, conflicti
 ## License
 
 Released under the [MIT License](LICENSE).
+
+### Alternate place names in the search page
+
+The generated `_System/index.html` recognizes selected alternative spellings in existing folders, tags and filenames. Try `Nessebar` for `Nesebar`, `Bükreş` for `Bucharest`, or `Izmir` for `İzmir`. When there are no results, a one-character typo in a supported name may produce a clickable suggestion. Search runs offline. It does not assign locations or change file names, tags or import decisions. Existing pages gain this feature when next regenerated with this version.

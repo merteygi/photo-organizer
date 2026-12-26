@@ -954,16 +954,60 @@ def index_page(system, entries, edits):
         )
     page = """<!doctype html><meta charset=utf-8><title>Photo library</title><style>body{font:16px/1.5 system-ui;color:#164446;max-width:1050px;margin:4% auto;padding:18px;background:#f6f5ef}input{width:85%;padding:12px;font:inherit}details{background:white;margin:8px 0;padding:14px;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:bold}a{color:#00695c}small{display:block;color:#546256}li{margin:10px}</style>
 <h1>Photo library</h1><p>Search by tag, folder, camera, date or filename. All search terms must match. Open a folder below to see files.</p>
-<input placeholder="Search by date, tag or camera" id=q><p id=n></p><main></main><script>
+<input placeholder="Search by date, tag or camera" id=q><p id=n></p><button id=suggestion hidden></button><main></main><script>
 const data=DATAHERE;
 const q=document.querySelector('#q'),main=document.querySelector('main');
 function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replaceAll('ı','i')}
+const groups = [
+  ['nesebar','nessebar','nessebur','несебър'],
+  ['bucharest','bucuresti','bukres'],
+  ['izmir','smyrna'], ['istanbul','constantinople'],
+  ['amsterdam'], ['the hague','den haag','lahey'],
+  ['antwerp','antwerpen','anvers'], ['brussels','bruxelles','brussel','bruksel'],
+  ['cologne','koln','koeln'], ['munich','munchen','muenchen','munih'],
+  ['vienna','wien','viyana'], ['prague','praha','prag'],
+  ['athens','athina','atina'], ['warsaw','warszawa','varsova'],
+  ['rome','roma'], ['venice','venezia','venedik'], ['florence','firenze','floransa'],
+  ['lisbon','lisboa','lizbon'], ['sofia','sofya','софия'], ['varna','варна'],
+  ['brasov'], ['transylvania','transilvania','transilvanya'], ['romania','romanya']
+]
+function oneEdit(a,b){
+  if(Math.abs(a.length-b.length)>1)return false
+  if(a.length>b.length)return oneEdit(b,a)
+  let i=0
+  while(i<a.length&&a[i]===b[i])i++
+  if(a.length!==b.length)return a.slice(i)===b.slice(i+1)
+  if(i===a.length)return false
+  return a.slice(i+1)===b.slice(i+1)||
+    (a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))
+}
+const alternatives=new Map(groups.flatMap(g=>g.map(name=>[name,g])));
+const suggestion=document.querySelector('#suggestion');
+function lookup(term){return alternatives.get(term)||[term]}
+function typo(terms){
+  for(const [index,term] of terms.entries()){
+    if(term.length<5||alternatives.has(term))continue;
+    for(const name of alternatives.keys()){
+      if(!oneEdit(term,name))continue;
+      const proposal=terms.slice();
+      proposal[index]=name;
+      const options=proposal.map(lookup);
+      if(keys.some(key=>options.every(group=>group.some(t=>key.includes(t)))))return proposal.join(' ');
+    }
+  }
+  return '';
+}
 const keys=data.map(a=>norm(a.slice(0,4).join(' ')));
 function add(e,k,t){let a=document.createElement(k);a.textContent=t;e.append(a);return a}
 function show(){main.replaceChildren();let g=new Map(),num=0,terms=norm(q.value).trim().split(/\\s+/);
-data.forEach((a,i)=>{if(!terms.every(t=>keys[i].includes(t)))return;
+const options=terms.map(lookup);
+data.forEach((a,i)=>{if(!options.every(group=>group.some(t=>keys[i].includes(t))))return;
 let f=a[0].split('/').slice(0,-1).join('/')||'.';if(!g.has(f))g.set(f,[]);g.get(f).push(a);num++});
-document.querySelector('#n').textContent=num+' files in '+g.size+' folders';
+const proposal=num?'':typo(terms);
+suggestion.hidden=!proposal;
+suggestion.textContent='Try '+proposal;
+suggestion.onclick=()=>{q.value=proposal;show();q.focus()};
+document.querySelector('#n').textContent=num+(num===1?' file in ':' files in ')+g.size+(g.size===1?' folder':' folders');
 for(let [f,rows] of g){let b=add(main,'details','');add(b,'summary',f+' · '+rows.length);
 b.ontoggle=()=>{if(!b.open||b.children.length>1)return;
 let list=add(b,'ul','');for(let [p,t,r,d,url] of rows){let li=add(list,'li','');add(li,'a',p.split('/').pop()).href='../'+url;add(li,'small',[t,d,r].filter(Boolean).join(' · '))}}}}
